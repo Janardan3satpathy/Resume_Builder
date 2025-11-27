@@ -14,8 +14,13 @@ if 'init' not in st.session_state:
     st.session_state.projects = [{'name': 'E-commerce App', 'desc': 'Built a fully functional shop using React and Django.'}]
     st.session_state.skills = "Python, Streamlit, SQL, AWS, Docker, React"
     st.session_state.summary = "Dedicated software engineer with a passion for building scalable web applications."
+    
+    # Custom Sections: Dictionary { 'SectionName': [ { 'name': 'Item Name', 'desc': 'Item Desc' } ] }
+    st.session_state.custom_sections = {}
+    
     # Default order of sections
     st.session_state.section_order = ["Summary", "Experience", "Education", "Skills", "Projects"]
+    
     # Default headers (renamable)
     st.session_state.headers = {
         "Summary": "Professional Summary",
@@ -85,8 +90,6 @@ def create_pdf(details, design):
             st.error(f"Error processing image: {e}")
 
     # Header Alignment Logic (Text vs Photo)
-    # We define text_start_x and text_width based on photo position
-    
     text_x = left_margin
     text_w = 190 # Full width (210 - 10 - 10)
     header_align = design['text_align'][0].upper() # L, C, R
@@ -97,7 +100,7 @@ def create_pdf(details, design):
             pdf.image(photo_path, x=left_margin, y=top_margin, w=photo_size)
             text_x = left_margin + photo_size + 5
             text_w = 190 - photo_size - 5
-            cursor_y = top_margin + 5 # Align text slightly down relative to image top
+            cursor_y = top_margin + 5 
             
         elif design['photo_pos'] == "Top-Right":
             # Photo Right, Text Left
@@ -109,7 +112,7 @@ def create_pdf(details, design):
             # Photo Center, Text Below
             x_center = (210 - photo_size) / 2
             pdf.image(photo_path, x=x_center, y=top_margin, w=photo_size)
-            cursor_y = top_margin + photo_size + 5 # Push text down
+            cursor_y = top_margin + photo_size + 5
     
     # Render Header Text
     pdf.set_y(cursor_y)
@@ -136,13 +139,10 @@ def create_pdf(details, design):
         pdf.cell(text_w, 6, "   ".join(links), ln=True, align=header_align)
     
     # Reset cursor for body sections
-    # If photo was tall and text short, ensure we start below the photo
     if photo_path:
         max_y_photo = top_margin + photo_size + 5
         if pdf.get_y() < max_y_photo:
             pdf.set_y(max_y_photo)
-            
-        # Cleanup temp file
         try:
             os.unlink(photo_path)
         except:
@@ -156,50 +156,41 @@ def create_pdf(details, design):
         pdf.ln(2)
         pdf.set_font(header_font, 'B', 14)
         pdf.set_text_color(*primary_color)
-        # Uppercase title
         pdf.cell(0, 8, title.upper(), ln=True, align='L')
-        # Divider Line
         pdf.set_draw_color(*primary_color)
         pdf.set_line_width(0.5)
         pdf.line(10, pdf.get_y(), 200, pdf.get_y())
         pdf.ln(3)
-        # Reset font for body
         pdf.set_text_color(0, 0, 0)
         pdf.set_font(body_font, '', 11)
 
     for section in design['order']:
         header_title = design['headers'].get(section, section)
         
-        # SUMMARY
+        # STANDARD SECTIONS
         if section == "Summary" and details['summary']:
             render_section_header(header_title)
             pdf.multi_cell(0, 5, details['summary'])
             pdf.ln(2)
             
-        # SKILLS
         elif section == "Skills" and details['skills']:
             render_section_header(header_title)
             pdf.multi_cell(0, 5, details['skills'])
             pdf.ln(2)
             
-        # EXPERIENCE
         elif section == "Experience" and details['experience']:
             render_section_header(header_title)
             for job in details['experience']:
-                # Title & Date
                 pdf.set_font(body_font, 'B', 11)
                 pdf.cell(130, 6, job['title'], align='L')
                 pdf.set_font(body_font, 'I', 11)
                 pdf.cell(0, 6, job['period'], ln=True, align='R')
-                # Company
                 pdf.set_font(body_font, '', 11)
                 pdf.cell(0, 6, job['company'], ln=True)
-                # Desc
                 pdf.set_font(body_font, '', 10)
                 pdf.multi_cell(0, 5, job['desc'])
                 pdf.ln(3)
                 
-        # EDUCATION
         elif section == "Education" and details['education']:
             render_section_header(header_title)
             for edu in details['education']:
@@ -207,12 +198,10 @@ def create_pdf(details, design):
                 pdf.cell(130, 6, edu['school'], align='L')
                 pdf.set_font(body_font, 'I', 11)
                 pdf.cell(0, 6, edu['period'], ln=True, align='R')
-                
                 pdf.set_font(body_font, '', 11)
                 pdf.cell(0, 6, edu['degree'], ln=True)
                 pdf.ln(3)
                 
-        # PROJECTS
         elif section == "Projects" and details['projects']:
             render_section_header(header_title)
             for proj in details['projects']:
@@ -221,6 +210,17 @@ def create_pdf(details, design):
                 pdf.set_font(body_font, '', 10)
                 pdf.multi_cell(0, 5, proj['desc'])
                 pdf.ln(3)
+                
+        # CUSTOM SECTIONS
+        elif section in details['custom_sections']:
+            render_section_header(header_title)
+            for item in details['custom_sections'][section]:
+                pdf.set_font(body_font, 'B', 11)
+                pdf.cell(0, 6, item['name'], ln=True)
+                if item['desc']:
+                    pdf.set_font(body_font, '', 10)
+                    pdf.multi_cell(0, 5, item['desc'])
+                pdf.ln(2)
 
     return pdf.output(dest="S").encode("latin-1")
 
@@ -253,6 +253,20 @@ with tab_content:
         
         st.subheader("🛠 Skills")
         st.session_state.skills = st.text_area("Skills (comma separated)", st.session_state.skills)
+        
+        # --- CUSTOM SECTIONS CREATOR ---
+        st.divider()
+        st.subheader("➕ Add Custom Section")
+        st.caption("E.g., Languages, Certifications, Volunteer Work, Publications")
+        new_section_name = st.text_input("New Section Name")
+        if st.button("Create Section"):
+            if new_section_name and new_section_name not in st.session_state.custom_sections and new_section_name not in st.session_state.section_order:
+                st.session_state.custom_sections[new_section_name] = []
+                st.session_state.section_order.append(new_section_name)
+                st.session_state.headers[new_section_name] = new_section_name
+                st.rerun()
+            elif new_section_name in st.session_state.custom_sections:
+                st.warning("Section already exists!")
 
     with col_right:
         # Dynamic Experience Section
@@ -296,6 +310,33 @@ with tab_content:
         if st.button("➕ Add Project"):
             st.session_state.projects.append({'name': '', 'desc': ''})
             st.rerun()
+            
+        # --- RENDER CUSTOM SECTIONS ---
+        if st.session_state.custom_sections:
+            st.divider()
+            st.subheader("📌 Your Custom Sections")
+            for sec_name in list(st.session_state.custom_sections.keys()):
+                st.markdown(f"**{sec_name}**")
+                # Add Item Button
+                if st.button(f"➕ Add item to {sec_name}", key=f"add_item_{sec_name}"):
+                    st.session_state.custom_sections[sec_name].append({'name': '', 'desc': ''})
+                    st.rerun()
+                
+                # Render Items
+                for i, item in enumerate(st.session_state.custom_sections[sec_name]):
+                    with st.expander(f"Item {i+1}: {item['name']}", expanded=True):
+                        item['name'] = st.text_input(f"Title/Name ##{sec_name}_{i}", item['name'])
+                        item['desc'] = st.text_area(f"Description ##{sec_name}_{i}", item['desc'])
+                        if st.button(f"🗑️ Remove Item", key=f"del_item_{sec_name}_{i}"):
+                            st.session_state.custom_sections[sec_name].pop(i)
+                            st.rerun()
+                
+                if st.button(f"⚠️ Delete Section '{sec_name}'", key=f"del_sec_{sec_name}"):
+                    del st.session_state.custom_sections[sec_name]
+                    if sec_name in st.session_state.section_order:
+                        st.session_state.section_order.remove(sec_name)
+                    st.rerun()
+                st.markdown("---")
 
 # --- TAB 2: DESIGN ---
 with tab_design:
@@ -326,16 +367,30 @@ with tab_design:
     with col_d2:
         st.subheader("📐 Section Order")
         st.markdown("Drag and drop to reorder sections:")
+        
+        # Ensure section_order contains all keys (in case of state updates)
+        all_keys = ["Summary", "Experience", "Education", "Skills", "Projects"] + list(st.session_state.custom_sections.keys())
+        # Filter strictly to what is available to avoid errors
+        current_options = [x for x in all_keys if x in st.session_state.section_order or x in st.session_state.custom_sections or x in ["Summary", "Experience", "Education", "Skills", "Projects"]]
+        
         st.session_state.section_order = st.multiselect(
             "Order", 
-            options=["Summary", "Experience", "Education", "Skills", "Projects"],
+            options=all_keys,
             default=st.session_state.section_order
         )
         
         st.subheader("✏️ Rename Headers")
         st.caption("Change what the sections are called in the PDF.")
+        
+        # Fixed sections
         for sec in ["Summary", "Experience", "Education", "Skills", "Projects"]:
             st.session_state.headers[sec] = st.text_input(f"Header for '{sec}'", st.session_state.headers[sec])
+            
+        # Custom sections
+        if st.session_state.custom_sections:
+            st.markdown("**Custom Section Headers**")
+            for sec in st.session_state.custom_sections.keys():
+                st.session_state.headers[sec] = st.text_input(f"Header for '{sec}'", st.session_state.headers.get(sec, sec))
 
 # --- TAB 3: DOWNLOAD ---
 with tab_finish:
@@ -350,6 +405,7 @@ with tab_finish:
         'experience': st.session_state.experience,
         'education': st.session_state.education,
         'projects': st.session_state.projects,
+        'custom_sections': st.session_state.custom_sections,
         'photo_file': photo_file
     }
     
@@ -378,7 +434,8 @@ with tab_finish:
         
         # Show sections in order
         for sec in st.session_state.section_order:
-            st.markdown(f"**{st.session_state.headers[sec]}**")
+            header_name = st.session_state.headers.get(sec, sec)
+            st.markdown(f"**{header_name}**")
     
     st.divider()
     
